@@ -1,7 +1,10 @@
 import requests
 import streamlit as st
-
-API_URL = "http://127.0.0.1:8000/predict"
+import os
+try:
+    API_URL = st.secrets["API_URL"]
+except Exception:
+    API_URL = os.getenv("API_URL", "http://127.0.0.1:8000/predict")    
 
 st.set_page_config(page_title="PayGuard Fraud Risk Engine", page_icon="🛡️", layout="centered")
 
