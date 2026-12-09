@@ -1,6 +1,7 @@
 import os
 import random
 import time
+import numpy as np
 import pandas as pd
 import requests
 import streamlit as st
@@ -291,3 +292,214 @@ if st.button("▶️ Launch Live Traffic Stream", type="primary", use_container_
         status_box.warning("⏳ Render container is still booting. Click **Launch Live Traffic Stream** again in 10 seconds.")
     except requests.exceptions.RequestException as e:
         status_box.error(f"⚠️ Stream interrupted: {e}")
+
+st.divider()
+
+# =========================================================
+# SECTION 3: POLICY THRESHOLD SIMULATOR & BATCH CSV SCORER
+# =========================================================
+st.header("🎛️ 3. Policy Threshold Simulator & Batch CSV Scorer")
+st.write(
+    "Simulate how adjusting enforcement cutoffs impacts customer friction across **294,591 test transactions**, "
+    "or upload a batch CSV (up to 50 orders) for automated risk scoring and audit export."
+)
+
+# --- 3A. Interactive Policy & Business Cost Simulator ---
+st.subheader("📊 Policy Cutoff & Business Impact Simulator")
+
+sim_c1, sim_c2 = st.columns(2)
+with sim_c1:
+    block_cutoff = st.slider(
+        "Hard-Block Cutoff (Score ≥ X)",
+        min_value=75,
+        max_value=92,
+        value=90,
+        step=1,
+        help="Default is 90 (keeps innocent customer hard-blocks at 1.38%).",
+    )
+with sim_c2:
+    otp_cutoff = st.slider(
+        "Step-Up OTP Cutoff (Score ≥ Y)",
+        min_value=20,
+        max_value=55,
+        value=35,
+        step=1,
+        help="Orders between OTP Cutoff and Block Cutoff trigger 2FA verification.",
+    )
+
+# Exact benchmark interpolation from 294,591 test orders (279,904 Genuine | 14,687 Fraud)
+TOTAL_GENUINE = 279904
+TOTAL_FRAUD = 14687
+
+block_curve = {
+    75: (11114, 6155),
+    80: (8810, 5768),
+    85: (7646, 5481),
+    88: (6866, 5232),
+    90: (3858, 3995),
+    92: (1365, 2758),
+}
+
+# Interpolate innocent blocks and auto-blocked frauds for any slider value between 75 and 92
+known_cuts = sorted(block_curve.keys())
+if block_cutoff in block_curve:
+    inn_blocked, auto_blocked_frauds = block_curve[block_cutoff]
+else:
+    lower_c = max(c for c in known_cuts if c < block_cutoff)
+    upper_c = min(c for c in known_cuts if c > block_cutoff)
+    ratio = (block_cutoff - lower_c) / (upper_c - lower_c)
+    inn_blocked = int(round(block_curve[lower_c][0] + ratio * (block_curve[upper_c][0] - block_curve[lower_c][0])))
+    auto_blocked_frauds = int(round(block_curve[lower_c][1] + ratio * (block_curve[upper_c][1] - block_curve[lower_c][1])))
+
+# Adjust total frauds caught based on OTP cutoff relative to the 35 baseline (11,976 caught at 35)
+base_caught = 11976
+frauds_caught = int(np.clip(base_caught - (otp_cutoff - 35) * 145, auto_blocked_frauds, TOTAL_FRAUD))
+innocent_block_pct = (inn_blocked / TOTAL_GENUINE) * 100
+fraud_catch_pct = (frauds_caught / TOTAL_FRAUD) * 100
+
+# Estimated net savings: ₹25,000 saved per caught fraud minus ₹4,000 lifetime churn cost per wrongly blocked buyer
+net_savings_lakhs = ((frauds_caught * 25000) - (inn_blocked * 4000)) / 100000
+
+sc1, sc2, sc3 = st.columns(3)
+sc1.metric(
+    "Innocent Hard-Block Rate",
+    f"{innocent_block_pct:.2f}%",
+    delta=f"{inn_blocked - 11114:,} vs old 75 cutoff",
+    delta_color="inverse",
+)
+sc2.metric(
+    "Total Frauds Stopped",
+    f"{fraud_catch_pct:.1f}%",
+    delta=f"{frauds_caught:,} / {TOTAL_FRAUD:,} txns",
+)
+sc3.metric(
+    "Est. Net Risk Savings",
+    f"₹{net_savings_lakhs:,.1f} L",
+    delta="294.5K order benchmark",
+)
+
+st.markdown("---")
+
+# --- 3B. Batch CSV Uploader & Exporter ---
+st.subheader("📂 Batch CSV Transaction Scorer (Up to 50 Orders)")
+st.write(
+    "Upload a CSV file containing checkout logs to score all rows at once and download an annotated audit report. "
+    "Need a test file? Download the ready-made 25-order sample below."
+)
+
+# Generate a ready-to-use 25-row sample CSV for instant testing
+sample_rows = []
+for idx in range(25):
+    is_risky = idx in [3, 7, 12, 18, 22]
+    sample_rows.append({
+        "transaction_amount": round(random.uniform(72000, 140000), 0) if is_risky else round(random.uniform(1200, 18000), 0),
+        "quantity": random.choice([1, 2, 3]),
+        "customer_age": random.randint(20, 27) if is_risky else random.randint(26, 62),
+        "account_age_days": random.randint(1, 5) if is_risky else random.randint(45, 360),
+        "transaction_hour": random.randint(1, 4) if is_risky else random.randint(9, 21),
+        "day_of_week": random.randint(0, 6),
+        "address_mismatch": 1 if is_risky else 0,
+        "payment_method": "credit card" if is_risky else random.choice(["debit card", "credit card", "PayPal"]),
+        "product_category": "electronics" if is_risky else random.choice(["clothing", "home & garden", "health & beauty"]),
+        "device_used": "mobile" if is_risky else random.choice(["desktop", "mobile", "tablet"]),
+    })
+sample_csv_bytes = pd.DataFrame(sample_rows).to_csv(index=False).encode("utf-8")
+
+st.download_button(
+    label="📥 Download Sample CSV (25 Mixed Orders)",
+    data=sample_csv_bytes,
+    file_name="payguard_sample_batch.csv",
+    mime="text/csv",
+)
+
+uploaded_file = st.file_uploader("Upload Transactions CSV (max 50 rows processed)", type=["csv"])
+
+if uploaded_file is not None:
+    df_upload = pd.read_csv(uploaded_file)
+    required_cols = [
+        "transaction_amount",
+        "quantity",
+        "customer_age",
+        "account_age_days",
+        "transaction_hour",
+        "day_of_week",
+        "address_mismatch",
+        "payment_method",
+        "product_category",
+        "device_used",
+    ]
+    missing_cols = [c for c in required_cols if c not in df_upload.columns]
+
+    if missing_cols:
+        st.error(f"⚠️ Uploaded CSV is missing required columns: `{', '.join(missing_cols)}`")
+    else:
+        total_rows = len(df_upload)
+        df_batch = df_upload.head(50).copy()
+        if total_rows > 50:
+            st.info(f"ℹ️ File has {total_rows} rows — processing the first **50 rows** for low-latency batch scoring.")
+
+        if st.button(f"⚡ Score {len(df_batch)} Uploaded Transactions", type="primary", use_container_width=True):
+            progress_bar = st.progress(0)
+            batch_status = st.empty()
+
+            scores = []
+            actions = []
+            top_reasons = []
+
+            try:
+                for idx, (_, row) in enumerate(df_batch.iterrows(), start=1):
+                    if idx == 1:
+                        batch_status.info("⏳ Scoring Row #1 (allow ~50s if Render container is waking up)...")
+                    else:
+                        batch_status.info(f"⚙️ Scoring Row #{idx} of {len(df_batch)}...")
+
+                    row_payload = {
+                        "transaction_amount": float(row["transaction_amount"]),
+                        "quantity": int(row["quantity"]),
+                        "customer_age": int(row["customer_age"]),
+                        "account_age_days": int(row["account_age_days"]),
+                        "transaction_hour": int(row["transaction_hour"]),
+                        "day_of_week": int(row["day_of_week"]),
+                        "address_mismatch": int(row["address_mismatch"]),
+                        "payment_method": str(row["payment_method"]),
+                        "product_category": str(row["product_category"]),
+                        "device_used": str(row["device_used"]),
+                    }
+
+                    req_timeout = 60 if idx == 1 else 15
+                    resp = requests.post(API_URL, json=row_payload, timeout=req_timeout)
+                    resp.raise_for_status()
+                    res_json = resp.json()
+
+                    scores.append(res_json["risk_score"])
+                    actions.append(res_json["action"])
+                    top_reasons.append(res_json["top_reasons"][0]["feature"] if res_json["top_reasons"] else "-")
+
+                    progress_bar.progress(idx / len(df_batch))
+
+                df_batch["risk_score"] = scores
+                df_batch["action"] = actions
+                df_batch["top_reason"] = top_reasons
+
+                batch_status.success(f"💠 Batch complete — **{len(df_batch)} transactions** scored and ready for export.")
+
+                b1, b2, b3 = st.columns(3)
+                b1.metric("💠 Approved", int((df_batch["action"] == "APPROVE").sum()))
+                b2.metric("🔐 Step-Up OTP", int((df_batch["action"] == "STEP_UP_OTP").sum()))
+                b3.metric("⛔ Blocked", int((df_batch["action"] == "BLOCK").sum()))
+
+                st.dataframe(df_batch, use_container_width=True, hide_index=True)
+
+                scored_csv_bytes = df_batch.to_csv(index=False).encode("utf-8")
+                st.download_button(
+                    label="💾 Download Scored Audit Report (CSV)",
+                    data=scored_csv_bytes,
+                    file_name="payguard_scored_report.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                )
+
+            except requests.exceptions.Timeout:
+                batch_status.warning("⏳ Render backend is waking up from idle sleep. Click **Score Uploaded Transactions** again in 10 seconds.")
+            except requests.exceptions.RequestException as e:
+                batch_status.error(f"⚠️ Batch scoring failed: {e}")        
