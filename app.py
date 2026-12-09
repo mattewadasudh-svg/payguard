@@ -18,7 +18,7 @@ col_btn1, col_btn2 = st.columns(2)
 
 if "preset" not in st.session_state:
     st.session_state.preset = {
-        "amount": 45.0,
+        "amount": 3500.0,
         "quantity": 1,
         "age": 34,
         "account_age": 180,
@@ -33,7 +33,7 @@ if "preset" not in st.session_state:
 with col_btn1:
     if st.button("🟢 Load Normal Daytime Order", use_container_width=True):
         st.session_state.preset = {
-            "amount": 45.0,
+            "amount": 3500.0,
             "quantity": 1,
             "age": 34,
             "account_age": 180,
@@ -48,7 +48,7 @@ with col_btn1:
 with col_btn2:
     if st.button("🔴 Load Suspicious Midnight Order", use_container_width=True):
         st.session_state.preset = {
-            "amount": 1250.0,
+            "amount": 95000.0,
             "quantity": 1,
             "age": 23,
             "account_age": 3,
@@ -67,7 +67,13 @@ st.subheader("2. Transaction Details")
 with st.form("txn_form"):
     c1, c2 = st.columns(2)
     with c1:
-        amount = st.number_input("Transaction Amount ($)", min_value=1.0, max_value=20000.0, value=float(p["amount"]))
+        amount = st.number_input(
+    "Transaction Amount (₹)",
+    min_value=50.0,
+    max_value=1500000.0,
+    value=float(p["amount"]),
+    step=100.0,
+)
         quantity = st.slider("Quantity", 1, 10, int(p["quantity"]))
         account_age = st.slider("Account Age (Days)", 1, 365, int(p["account_age"]))
         hour = st.slider("Transaction Hour (0–23)", 0, 23, int(p["hour"]))

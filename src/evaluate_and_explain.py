@@ -131,7 +131,7 @@ def explain_order(row_idx):
     # Sort features by strongest impact (absolute SHAP value)
     top_indices = np.argsort(np.abs(row_shap))[::-1][:3]
     print(f"Order #{row_idx} | Actual: {actual} | Risk Score: {score}/100 -> Action: {action}")
-    print(f"  Details: Amount=${row_raw['Transaction Amount']:.2f}, AccountAge={row_raw['Account Age Days']}d, Hour={row_raw['Transaction Hour']}:00, Device={row_raw['Device Used']}")
+    print(f"  Details: Amount=₹{row_raw['Transaction Amount'] * 84:,.2f}, AccountAge={row_raw['Account Age Days']}d, Hour={row_raw['Transaction Hour']}:00, Device={row_raw['Device Used']}")
     print("  Top 3 SHAP Reason Codes:")
     for idx in top_indices:
         direction = "INCREASED risk" if row_shap[idx] > 0 else "DECREASED risk"

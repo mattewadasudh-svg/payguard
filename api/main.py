@@ -24,7 +24,7 @@ app = FastAPI(
 )
 
 class TransactionRequest(BaseModel):
-    transaction_amount: float = Field(..., gt=0, example=1150.0)
+    transaction_amount: float = Field(..., gt=0, example=95000.0, description="Amount in INR (₹)")
     quantity: int = Field(..., ge=1, example=1)
     customer_age: int = Field(..., ge=18, le=120, example=26)
     account_age_days: int = Field(..., ge=0, example=5)
@@ -53,16 +53,19 @@ def health_check():
 def predict_fraud(txn: TransactionRequest):
     start_time = time.perf_counter()
 
-    # 3. Compute the exact same engineered features we built in Step 4
+    # Normalize INR (₹) to the model's training currency scale
+    normalized_amount = txn.transaction_amount / 84.0
+
+    # Compute engineered features
     is_night = 1 if 0 <= txn.transaction_hour <= 5 else 0
     is_new_account = 1 if txn.account_age_days <= 30 else 0
-    amount_per_item = txn.transaction_amount / txn.quantity
+    amount_per_item = normalized_amount / txn.quantity
     is_weekend = 1 if txn.day_of_week >= 5 else 0
 
     input_df = pd.DataFrame(
         [
             {
-                "Transaction Amount": txn.transaction_amount,
+                "Transaction Amount": normalized_amount,
                 "Quantity": txn.quantity,
                 "Customer Age": txn.customer_age,
                 "Account Age Days": txn.account_age_days,
