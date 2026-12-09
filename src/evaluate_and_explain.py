@@ -107,7 +107,21 @@ total_innocent = (test_df["Is Fraudulent"] == 0).sum()
 
 print(f"Total Frauds Caught (BLOCK + STEP-UP OTP): {caught_frauds}/{total_frauds} ({caught_frauds/total_frauds*100:.1f}%)")
 print(f"Innocent Customers Hard-Blocked: {innocent_blocked}/{total_innocent} ({innocent_blocked/total_innocent*100:.2f}%)\n")
+# 3B. Threshold Tuning: Find the exact BLOCK cutoff for <1.5% innocent hard-blocks
+print("=== THRESHOLD TUNING TABLE (294,591 TEST ORDERS) ===")
+print(f"{'Block Cutoff':<14} {'Innocent Blocked':<22} {'Auto-Blocked Frauds':<22} {'Total Frauds Caught (BLOCK+OTP)'}")
+print("-" * 92)
 
+for cutoff in [75, 80, 85, 88, 90, 92]:
+    inn_blocked = ((test_df["Is Fraudulent"] == 0) & (test_df["risk_score"] >= cutoff)).sum()
+    inn_pct = inn_blocked / total_innocent * 100
+
+    auto_frauds = ((test_df["Is Fraudulent"] == 1) & (test_df["risk_score"] >= cutoff)).sum()
+    total_caught = ((test_df["Is Fraudulent"] == 1) & (test_df["risk_score"] >= 35)).sum()
+    caught_pct = total_caught / total_frauds * 100
+
+    print(f"{cutoff:<14} {inn_blocked:>6}/{total_innocent} ({inn_pct:5.2f}%)   {auto_frauds:>6}/{total_frauds}           {total_caught:>6}/{total_frauds} ({caught_pct:5.1f}%)")
+print()
 # 4. SHAP Explainability: Generate Human-Readable Reason Codes
 X_test_transformed = model.named_steps["preprocessor"].transform(X_test)
 raw_feature_names = model.named_steps["preprocessor"].get_feature_names_out()

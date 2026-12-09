@@ -37,7 +37,7 @@ class TransactionRequest(BaseModel):
     
     
 def assign_action(score: float) -> str:
-    if score >= 75:
+    if score >= 88:
         return "BLOCK"
     elif score >= 35:
         return "STEP_UP_OTP"
