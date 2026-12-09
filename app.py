@@ -119,7 +119,8 @@ if submitted:
     }
 
     try:
-        response = requests.post(API_URL, json=payload, timeout=5)
+        with st.spinner("Scoring transaction (takes ~50s on the first request if Render is waking up)..."):
+            response = requests.post(API_URL, json=payload, timeout=60)
         response.raise_for_status()
         result = response.json()
 
@@ -143,5 +144,9 @@ if submitted:
             icon = "🔺" if r["direction"] == "INCREASED risk" else "🔹"
             st.write(f"{icon} **{r['feature']}** — {r['direction']} (`{r['impact']:+.3f}`)")
 
+    except requests.exceptions.Timeout:
+        st.warning("⏳ Render server is still waking up. Wait 10 seconds and click **Score Transaction in Real Time** again.")
     except requests.exceptions.ConnectionError:
-        st.error("❌ Could not connect to the FastAPI backend! Make sure `uvicorn api.main:app --reload` is running in another terminal.")
+        st.error("❌ Could not connect to the FastAPI backend! Make sure your Render server is live.")
+    except requests.exceptions.RequestException as e:
+        st.error(f"❌ API Error: {e}")
