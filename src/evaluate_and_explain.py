@@ -82,7 +82,7 @@ print("Saved trained model to models/payguard_lgbm.joblib\n")
 risk_scores = np.round(model.predict_proba(X_test)[:, 1] * 100, 1)
 
 def assign_action(score):
-    if score >= 75:
+    if score >= 90:
         return "BLOCK"
     elif score >= 35:
         return "STEP_UP_OTP"
@@ -92,7 +92,7 @@ def assign_action(score):
 test_df["risk_score"] = risk_scores
 test_df["action"] = [assign_action(s) for s in risk_scores]
 
-print("=== TIERED DECISION BREAKDOWN (4,727 TEST ORDERS) ===")
+print("=== TIERED DECISION BREAKDOWN (294591 TEST ORDERS) ===")
 summary = pd.crosstab(
     test_df["action"],
     test_df["Is Fraudulent"].map({0: "Genuine", 1: "Actual_Fraud"}),
